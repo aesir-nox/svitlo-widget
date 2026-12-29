@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Світло</string>
+    <string name="widget_about">Коло доби: є світло чи нема і скільки лишилось до зміни</string>
+    <string name="queue">Твоя черга</string>
+    <string name="add_widget">Додати віджет на екран</string>
+    <string name="refresh">Оновити графік</string>
+    <string name="add_by_hand">Затисни порожнє місце на головному екрані → «Віджети» → «Світло»</string>
+    <string name="note">Показує графік погодинних відключень Полтаваобленерго. При аварійних відключеннях світло можуть вимкнути поза графіком. Свою чергу дізнайся на poe.pl.ua. Дані: github.com/uapowerguardkit/outage-data-ua</string>
+    <string name="ring">Графік на добу</string>
+</resources>
