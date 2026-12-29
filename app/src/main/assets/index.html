@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Світло</title>
+<style>
+@font-face{font-family:Golos;src:url(golos-cyrillic.woff2);font-weight:400 900;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Golos;src:url(golos-latin.woff2);font-weight:400 900}
+:root{color-scheme:light;--bg:#f1f3f1;--card:#fafbfa;--ink:#313836;--mute:#66706c;--on:#7cc69a;--off:#4d5f8a;--may:#a8a08a;--now:#2b4a78;--cur-on:#e1f1e7;--cur-off:#d7dce6;--line:#dde2df}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1b1e1e;--card:#232727;--ink:#d3d8d5;--mute:#98a19d;--on:#78c298;--off:#5a6d9c;--may:#8b8571;--now:#b3cbf0;--cur-on:#34463e;--cur-off:#2e353e;--line:#363c3c}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:720px;padding:20px 16px 32px;background:var(--bg);color:var(--ink);font:16px/1.55 Golos,system-ui,sans-serif;overflow-x:hidden}
+h1,h2,p{margin:0}h2{font-size:19px;font-weight:600}a{color:var(--now);text-underline-offset:3px}
+header{padding:0 4px 24px}
+.pick{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:15px}
+select{font:500 16px Golos,system-ui,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;height:44px;padding:0 12px}
+h1{font-size:34px;font-weight:600;line-height:1.2;margin:14px 0 6px;display:flex;align-items:center;gap:12px}
+h1::before{content:"";flex:none;width:16px;height:16px;border-radius:50%;background:var(--off)}.on h1::before{background:var(--on)}
+#until{font-size:17px}#until span{color:var(--mute)}
+#age,#warn{margin-top:8px;color:var(--mute);font-size:14px}#warn:empty{display:none}
+section{background:var(--card);border-radius:16px;padding:20px;margin-bottom:14px}
+.hd{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+.hd span,.none{color:var(--mute);font-size:15px}
+.dial{display:block;width:calc(100% + 24px);max-width:500px;height:auto;margin:0 -12px 18px;font-variant-numeric:tabular-nums}
+.dial path{fill:none;stroke-width:14;stroke-linecap:round}.dial .past{opacity:.4}
+.dial text{fill:var(--mute);font-size:12px;text-anchor:middle;dominant-baseline:central}
+.dial .main{fill:var(--ink);font-size:14px;font-weight:600}
+.dial .sum{fill:var(--ink);font-size:29px;font-weight:600}.dial .cap{font-size:15px}
+.dial .sum.live{font-size:20px}.dial .cap.live{font-size:13px}
+.dial .edge{fill:var(--ink);font-weight:500}
+.dial .tk{stroke:var(--mute)}.dial .half{opacity:.6}
+.dial .cut{stroke:var(--card);stroke-width:1.3;opacity:.55}
+.dial .knob,.dial .halo{stroke:var(--now);stroke-width:5;stroke-linecap:round}.dial .halo{stroke:var(--card);stroke-width:11}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:12px;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums}
+li::before{content:"";flex:none;width:11px;height:11px;border-radius:50%;background:var(--c)}
+li span{margin-left:auto;font-weight:400;color:var(--mute);font-size:15px;text-align:right}
+.old{color:var(--mute);font-weight:400}.old::before{opacity:.4}
+.cur{background:var(--cur-off)}.cur.lit{background:var(--cur-on)}.cur span{color:var(--ink)}
+#news{margin-top:10px;white-space:pre-line}#when{color:var(--mute);font-size:14px;margin-top:8px}
+.btns{display:grid;gap:10px;margin:20px 0}
+button{font:500 16px Golos,system-ui,sans-serif;min-height:50px;padding:0 20px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
+button.first{background:var(--ink);color:var(--bg);border-color:var(--ink)}button:disabled{opacity:.6}
+footer{color:var(--mute);font-size:14px;padding:0 4px}
+</style></head><body>
+<header id="top"><label class="pick" for="queue">Черга <select id="queue"></select></label>
+<h1><span id="state">Дивлюсь графік</span></h1><p id="until"></p><p id="age"></p><p id="warn"></p></header>
+<section id="d1"></section><section id="d2"></section>
+<section><h2>Зміни в графіку</h2><p id="news"></p><p id="when"></p></section>
+<div class="btns"><button id="add" class="first" type="button">Додати віджет на екран</button><button id="go" type="button">Оновити зараз</button></div>
+<footer>Коли діють аварійні відключення, погодинний графік не працює. Свою чергу перевір на <a href="https://www.poe.pl.ua/">сайті Полтаваобленерго</a>. Дані: <a href="https://github.com/uapowerguardkit/outage-data-ua">outage-data-ua</a>.</footer>
+<script>
+{
+const $=i=>document.getElementById(i),app=window.Svitlo,DAY=864e5,HALF=18e5,ZONE='Europe/Kyiv';
+let S=JSON.parse(app.state()),err='',busy=false;
+document.documentElement.dataset.theme=S.night?'dark':'light';
+const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
+const sv=(t,at,s)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const k in at)e.setAttribute(k,at[k]);if(s!=null)e.textContent=s;return e};
+const two=n=>String(n).padStart(2,'0'),clock=n=>two(Math.floor(n/60))+':'+two(n%60);
+const dur=n=>{const h=Math.floor(n/60),m=n%60;return[h&&h+' год',(m||!h)&&m+' хв'].filter(Boolean).join(' ')};
+const nice=t=>{try{return new Intl.DateTimeFormat('uk',{weekday:'long',day:'numeric',month:'long',timeZone:ZONE}).format(t+DAY/2)}catch(e){return''}};
+const col=s=>s==='1'?'var(--on)':s==='0'?'var(--off)':'var(--may)';
+const days=()=>S.days.split(';').filter(x=>/^\d+=[01m]{48}$/.test(x)).map(x=>{const[t,s]=x.split('=');return{t:t*1000,s}});
+// Проміжки дня у хвилинах від півночі
+const segs=(d,add=0)=>{const r=[];if(d)[...d.s].forEach((c,i)=>{const l=r[r.length-1],a=i*30+add;if(l&&l.c===c)l.b=a+30;else r.push({a,b:a+30,c})});return r};
+const join=a=>a.reduce((r,x)=>{const l=r[r.length-1];if(l&&l.c===x.c&&l.b===x.a)l.b=x.b;else r.push({...x});return r},[]);
+const off=g=>g.reduce((n,x)=>n+(x.c==='0'?x.b-x.a:0),0);
+
+// Коло на 24 години: північ угорі, далі за годинниковою стрілкою
+const pt=(m,r)=>{const q=m/720*Math.PI;return[(150+r*Math.sin(q)).toFixed(2),(150-r*Math.cos(q)).toFixed(2)]};
+const ray=(m,r1,r2,c)=>{const[x1,y1]=pt(m,r1),[x2,y2]=pt(m,r2);return sv('line',{x1,y1,x2,y2,class:c})};
+const arc=(a,b,r)=>{const i=Math.min(8.5/r*720/Math.PI,(b-a)/2-.5);return`M${pt(a+i,r)}A${r} ${r} 0 ${b-a-2*i>720?1:0} 1 ${pt(b-i,r)}`};
+function dial(g,now,line){
+  const s=sv('svg',{viewBox:'2 2 296 296',class:'dial',role:'img','aria-label':'Коло доби, усі години перелічені нижче'});
+  for(const x of g){
+    // Повне коло однією дугою не намалюєш, тому ділимо навпіл
+    const bits=x.b-x.a>1380?[[x.a,720],[720,x.b]]:[[x.a,x.b]];
+    for(const[a,b]of bits){const c=sv('path',{d:arc(a,b,107),class:now!=null&&x.b<=now?'past':''});c.style.stroke=col(x.c);s.append(c)}
+    for(let m=x.a+30;m<x.b;m+=30)s.append(ray(m,99.5,114.5,'cut'));
+  }
+  for(let h=0;h<24;h++){const[x,y]=pt(h*60,139);s.append(ray(h*60,123,128,'tk'),ray(h*60+30,123,125,'tk half'),sv('text',{x,y,class:h%6?'':'main'},h))}
+  if(now!=null)s.append(ray(now,97,117,'halo'),ray(now,97,117,'knob'));
+  const put=[];
+  for(const e of g){if(!e.a)continue;const[x,y]=pt(e.a,78).map(Number);if(put.some(q=>Math.abs(q[0]-x)<36&&Math.abs(q[1]-y)<14))continue;put.push([x,y]);s.append(sv('text',{x,y,class:'edge'},clock(e.a)))}
+  const c=now!=null&&line.find(x=>x.a<=now&&now<x.b);
+  if(c){const open=c.b===line[line.length-1].b;
+    s.append(sv('text',{x:150,y:126,class:'cap live'},c.c==='1'?'світло буде ще':c.c==='0'?'світла не буде ще':'можуть вимкнути'),sv('text',{x:150,y:150,class:'sum live'},dur(c.b-now)),sv('text',{x:150,y:174,class:'cap live'},(open?'мінімум до ':'до ')+(c.b===1440?'24:00':clock(c.b%1440))));
+  }else s.append(sv('text',{x:150,y:142,class:'sum'},dur(off(g))),sv('text',{x:150,y:169,class:'cap'},'без світла'));
+  return s;
+}
+function house(box,name,t,d,now,line){
+  box.replaceChildren();
+  const g=segs(d),hd=el('div','hd');hd.append(el('h2','',name),el('span','',nice(t)+(now!=null&&off(g)?' · без світла '+dur(off(g)):'')));box.append(hd);
+  if(!g.length){box.append(el('p','none',now==null?'Графік ще не опублікували. З’явиться тут, щойно його викладуть.':'На сьогодні графіка немає. Перевір інтернет і натисни «Оновити зараз».'));return}
+  box.append(dial(g,now,line));
+  if(g.length===1&&g[0].c==='1'){box.append(el('p','none','Відключень за графіком немає.'));return}
+  const u=el('ul');
+  for(const x of g){const cur=now!=null&&x.a<=now&&now<x.b,li=el('li',now==null?'':x.b<=now?'old':cur?'cur'+(x.c==='1'?' lit':''):'',clock(x.a)+'–'+(x.b===1440?'24:00':clock(x.b)));li.style.setProperty('--c',col(x.c));li.append(el('span','',(x.c==='1'?'є ':x.c==='0'?'нема ':'можливо, ')+dur(x.b-x.a)+(cur?', зараз':'')));u.append(li)}
+  box.append(u);
+}
+function draw(){
+  const now=Date.now(),D=days(),d=D.find(x=>x.t<=now&&now<x.t+DAY),t0=d?d.t:now-DAY/2,next=d&&D.find(x=>x.t>d.t),m=d?Math.floor((now-d.t)/6e4):0;
+  const line=join([...segs(d),...segs(next,1440)]),c=d&&line.find(x=>x.a<=m&&m<x.b);
+  $('top').className=c&&c.c==='1'?'on':'';
+  $('until').replaceChildren();
+  if(!c){$('state').textContent='Графіка нема';$('until').textContent='Свіжих даних на сьогодні ще не отримано'}
+  else{
+    $('state').textContent=c.c==='1'?'Світло є':c.c==='0'?'Світла нема':'Можуть вимкнути';
+    const open=c.b===line[line.length-1].b;
+    if(open)$('until').textContent=c.b>1440?'До кінця завтрашнього дня змін немає':'До кінця дня змін немає, завтрашнього графіка ще нема';
+    else $('until').append('За графіком '+(c.c==='1'?'вимкнуть':'дадуть')+' о '+clock(c.b%1440)+(c.b>=1440?' завтра':''),el('span','',', через '+dur(c.b-m)));
+  }
+  const ago=Math.max(0,Math.floor((now-S.at)/6e4));
+  $('age').textContent=busy?'Оновлюю дані…':!S.at?'':ago<1?'Дані щойно оновлені':'Дані оновлені '+dur(ago)+' тому';
+  $('warn').textContent=err;
+  house($('d1'),'Сьогодні',t0,d,m,line);house($('d2'),'Завтра',t0+DAY,next,null,line);
+  $('news').textContent=S.notice||'Повідомлень про зміни немає.';
+  $('when').textContent=S.update?'Полтаваобленерго, станом на '+S.update:'';
+  $('go').disabled=busy;$('go').textContent=busy?'Оновлюю…':'Оновити зараз';
+}
+const load=()=>{if(busy)return;busy=true;draw();app.load()};
+window.loaded=ok=>{busy=false;S=JSON.parse(app.state());err=ok?'':'Не вдалося оновити, перевір інтернет.'+(S.days?' Показую останній збережений графік.':'');draw()};
+window.opened=load;
+for(const q of S.queues){const o=el('option','',q);o.value=q;$('queue').append(o)}
+$('queue').value=S.queue;
+$('queue').addEventListener('change',e=>{app.pick(e.target.value);S=JSON.parse(app.state());draw()});
+$('go').addEventListener('click',load);$('add').addEventListener('click',()=>app.add());
+setInterval(()=>{if(!document.hidden)draw()},2e4);
+draw();load();
+}
+</script></body></html>

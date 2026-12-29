@@ -48,7 +48,7 @@ final class Store {
         } finally {
             http.disconnect();
         }
-        JSONObject data = new JSONObject(text).getJSONObject("fact").getJSONObject("data");
+        JSONObject all = new JSONObject(text), fact = all.getJSONObject("fact"), data = fact.getJSONObject("data"), attention = all.optJSONObject("attention");
         TreeSet<Long> days = new TreeSet<>();
         for (Iterator<String> it = data.keys(); it.hasNext(); ) days.add(Long.parseLong(it.next()));
         if (days.isEmpty()) throw new IOException("порожній графік");
@@ -64,6 +64,8 @@ final class Store {
             }
             save.putString("d" + q, packed.toString());
         }
+        save.putString("notice", attention == null || attention.isNull("text") ? "" : attention.optString("text"));
+        save.putString("update", fact.optString("update"));
         save.putLong("at", System.currentTimeMillis()).apply();
     }
 }

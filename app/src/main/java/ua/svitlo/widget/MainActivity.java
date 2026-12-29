@@ -1,84 +1,125 @@
 package ua.svitlo.widget;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.os.Bundle;
-import android.text.format.DateUtils;
-import android.view.View;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
-import android.widget.FrameLayout;
-import android.widget.Spinner;
-import android.widget.TextView;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.Arrays;
 
+/** Екран застосунку: сторінка з assets, дані їй дає клас Bridge. */
 public class MainActivity extends Activity {
+    private WebView web;
+    private boolean shown = false;
+
+    @SuppressLint("SetJavaScriptEnabled") // лише власна сторінка з assets
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        setContentView(R.layout.main);
-        Spinner queue = findViewById(R.id.queue);
-        ArrayAdapter<String> names = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, Store.QUEUES);
-        names.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        queue.setAdapter(names);
-        queue.setSelection(Arrays.asList(Store.QUEUES).indexOf(Store.queue(this)));
-        queue.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.page));
+        web.getSettings().setJavaScriptEnabled(true);
+        web.setWebViewClient(new WebViewClient() {
             @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int i, long id) {
-                Store.prefs(MainActivity.this).edit().putString("queue", Store.QUEUES[i]).apply();
-                show(null);
-                SvitloWidget.paint(MainActivity.this);
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, request.getUrl().toString(), Toast.LENGTH_LONG).show();
+                }
+                return true;
             }
         });
-        findViewById(R.id.refresh).setOnClickListener(v -> load());
-        findViewById(R.id.add).setOnClickListener(v -> {
-            AppWidgetManager m = getSystemService(AppWidgetManager.class);
-            if (!m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(this, SvitloWidget.class), null, null))
-                Toast.makeText(this, R.string.add_by_hand, Toast.LENGTH_LONG).show();
-        });
+        web.addJavascriptInterface(new Bridge(), "Svitlo");
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        load();
+        web.onResume();
+        if (shown) call("opened()"); // перше завантаження сторінка робить сама
+        shown = true;
     }
 
-    private void load() {
-        show("Оновлюю…");
-        new Thread(() -> {
-            String error = null;
-            try {
-                Store.load(getApplicationContext());
-            } catch (Exception e) {
-                error = "Не вдалося оновити, перевір інтернет. Показую збережене.";
-            }
-            String said = error;
+    @Override
+    protected void onPause() {
+        web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    private void call(String js) {
+        web.evaluateJavascript("if(window.opened)window." + js, null);
+    }
+
+    private final class Bridge {
+        @JavascriptInterface
+        public String state() throws JSONException {
+            SharedPreferences p = Store.prefs(MainActivity.this);
+            String q = Store.queue(MainActivity.this);
+            return new JSONObject()
+                    .put("queue", q)
+                    .put("queues", new JSONArray(Arrays.asList(Store.QUEUES)))
+                    .put("days", p.getString("d" + q, ""))
+                    .put("notice", p.getString("notice", ""))
+                    .put("update", p.getString("update", ""))
+                    .put("at", p.getLong("at", 0))
+                    .put("night", (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+                    .toString();
+        }
+
+        @JavascriptInterface
+        public void pick(String queue) {
+            if (!Arrays.asList(Store.QUEUES).contains(queue)) return;
+            Store.prefs(MainActivity.this).edit().putString("queue", queue).apply();
             SvitloWidget.paint(getApplicationContext());
-            runOnUiThread(() -> {
-                if (!isDestroyed()) show(said);
-            });
-        }).start();
-    }
+        }
 
-    private void show(String status) {
-        Schedule s = Store.schedule(this);
-        FrameLayout preview = findViewById(R.id.preview);
-        preview.removeAllViews();
-        View ring = SvitloWidget.views(this, s, false).apply(this, preview);
-        ring.setOnClickListener(null);
-        ring.setClickable(false);
-        preview.addView(ring);
-        ((TextView) findViewById(R.id.outages)).setText(s.outages(8));
-        long at = Store.prefs(this).getLong("at", 0);
-        ((TextView) findViewById(R.id.status)).setText(status != null ? status : at == 0 ? "" :
-                "Оновлено о " + DateUtils.formatDateTime(this, at, DateUtils.FORMAT_SHOW_TIME));
+        @JavascriptInterface
+        public void load() {
+            new Thread(() -> {
+                boolean ok = true;
+                try {
+                    Store.load(getApplicationContext());
+                } catch (Exception e) {
+                    ok = false;
+                }
+                boolean done = ok;
+                SvitloWidget.paint(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) call("loaded(" + done + ")");
+                });
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void add() {
+            runOnUiThread(() -> {
+                AppWidgetManager m = getSystemService(AppWidgetManager.class);
+                if (!m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(MainActivity.this, SvitloWidget.class), null, null))
+                    Toast.makeText(MainActivity.this, R.string.add_by_hand, Toast.LENGTH_LONG).show();
+            });
+        }
     }
 }
